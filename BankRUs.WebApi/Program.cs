@@ -16,6 +16,7 @@ using BankRUs.Infrastructure.Identity;
 using BankRUs.Infrastructure.Persistance;
 using BankRUs.Infrastructure.Repositories;
 using BankRUs.Infrastructure.Services;
+using BankRUs.WebApi.Middlewares;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http.HttpResults;
@@ -137,6 +138,7 @@ builder.Host.UseSerilog((hostContext, services, configuration) =>
     configuration
         .ReadFrom.Configuration(builder.Configuration)
         .Enrich.FromLogContext()
+        .WriteTo.Console()
         .WriteTo.File("logs/log-.txt", outputTemplate: outputTemplate, rollingInterval: RollingInterval.Day);
 });
 
@@ -153,12 +155,14 @@ if (app.Environment.IsDevelopment()) {
     app.MapOpenApi();
     app.MapScalarApiReference();
 }
+app.UseRequestTimer();
 
 app.UseHttpsRedirection();
 
 // This order matters Authen before author
 app.UseAuthentication();
 app.UseAuthorization();
+
 
 app.MapControllers();
 
