@@ -146,11 +146,14 @@ WebApplication app = builder.Build();
 var loggerConfiguration = new LoggerConfiguration();
 
 if (app.Environment.IsDevelopment()) {
-    using var scope = app.Services.CreateScope();
-    var dbContext = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
-    dbContext.Database.Migrate(); 
+    // Throws an error when running in docker
+    try {
+        using var scope = app.Services.CreateScope();
+        var dbContext = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        dbContext.Database.Migrate();
 
-    await new IdentitySeeder().SeedAsync(scope.ServiceProvider);
+        await new IdentitySeeder().SeedAsync(scope.ServiceProvider);
+    } catch (Exception) { }
 
     app.MapOpenApi();
     app.MapScalarApiReference();
