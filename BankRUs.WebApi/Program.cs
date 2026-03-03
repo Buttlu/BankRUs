@@ -16,11 +16,15 @@ using BankRUs.Infrastructure.Identity;
 using BankRUs.Infrastructure.Persistance;
 using BankRUs.Infrastructure.Repositories;
 using BankRUs.Infrastructure.Services;
+using BankRUs.WebApi.Middlewares;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Scalar.AspNetCore;
+using Serilog;
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text;
@@ -68,7 +72,7 @@ if (builder.Environment.IsDevelopment()) {
             return Task.CompletedTask;
         });
     });
-    builder.Services.AddEndpointsApiExplorer();
+    builder.Services.AddEndpointsApiExplorer();    
 } else {
     builder.Services.AddScoped<IEmailSender, EmailSender>();
 }
@@ -128,18 +132,33 @@ builder.Services.AddAuthentication(options =>
 });
 builder.Services.AddAuthorization();
 
+builder.Host.UseSerilog((hostContext, services, configuration) =>
+{
+    const string outputTemplate = "[{Timestamp:yyyy-MM-dd HH:mm:ss} {Level:u3}] {Message:lj} {NewLine}{Exception}";
+    configuration
+        .ReadFrom.Configuration(builder.Configuration)
+        .Enrich.FromLogContext()
+        .WriteTo.Console()
+        .WriteTo.File("logs/log-.txt", outputTemplate: outputTemplate, rollingInterval: RollingInterval.Day);
+});
+
 WebApplication app = builder.Build();
+var loggerConfiguration = new LoggerConfiguration();
 
 if (app.Environment.IsDevelopment()) {
-    using var scope = app.Services.CreateScope();
-    var dbContext = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
-    dbContext.Database.Migrate(); 
+    // Throws an error when running in docker
+    try {
+        using var scope = app.Services.CreateScope();
+        var dbContext = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        dbContext.Database.Migrate();
 
-    await new IdentitySeeder().SeedAsync(scope.ServiceProvider);
+        await new IdentitySeeder().SeedAsync(scope.ServiceProvider);
+    } catch (Exception) { }
 
     app.MapOpenApi();
     app.MapScalarApiReference();
 }
+app.UseRequestTimer();
 
 app.UseHttpsRedirection();
 
@@ -147,10 +166,9 @@ app.UseHttpsRedirection();
 app.UseAuthentication();
 app.UseAuthorization();
 
+
 app.MapControllers();
 
 app.MapGet("/", () => Results.Ok("The API is running"));
-
-//app.MapCustomersEndpoints();
 
 app.Run();
